@@ -29,17 +29,21 @@ public final class DepositSchedule {
 
 	/** Remembers containers that were full so every farmer does not rescan them each cycle. */
 	public static final class FullCache {
-		private final Map<Long, Long> until = new HashMap<>();
+		/** A container is identified by its dimension and its packed block position. */
+		private record Key(Object dimension, long pos) {}
 
-		public void markFull(long containerKey, long now) {
-			until.put(containerKey, now + FULL_COOLDOWN_TICKS);
+		private final Map<Key, Long> until = new HashMap<>();
+
+		public void markFull(Object dimension, long containerKey, long now) {
+			until.put(new Key(dimension, containerKey), now + FULL_COOLDOWN_TICKS);
 		}
 
-		public boolean isCoolingDown(long containerKey, long now) {
-			Long end = until.get(containerKey);
+		public boolean isCoolingDown(Object dimension, long containerKey, long now) {
+			Key key = new Key(dimension, containerKey);
+			Long end = until.get(key);
 			if (end == null) return false;
 			if (now >= end) {
-				until.remove(containerKey);
+				until.remove(key);
 				return false;
 			}
 			return true;

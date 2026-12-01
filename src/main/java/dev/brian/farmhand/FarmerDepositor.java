@@ -12,6 +12,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -43,7 +44,7 @@ import dev.brian.farmhand.DepositPlanner.Slot;
  * scanning blocks, and a farmer that finds no container backs off for {@value ScanBackoff#BACKOFF_TICKS} ticks.
  */
 public final class FarmerDepositor {
-	/** How close (blocks) a farmer must be to a container for it to act. */
+	/** How close (blocks) a farmer must be to a container for it to act, measured from the farmer. */
 	public static final int REACH = 4;
 	/** How often (ticks) the small caches are pruned. */
 	private static final int PRUNE_EVERY_TICKS = 1200;
@@ -169,7 +170,8 @@ public final class FarmerDepositor {
 	/**
 	 * Chests, trapped chests and barrels within {@link #REACH} of {@code center}, found through the block
 	 * entities of chunks that are already loaded (never forces a chunk load, and far cheaper than scanning
-	 * every block of the cube). Locked containers, minecart chests and shulker boxes are ignored.
+	 * every block of the cube). Locked containers, minecart chests and shulker boxes are ignored. Both halves of
+	 * a double chest resolve to one container, which is listed once at the half nearest {@code center}.
 	 */
 	private static void findContainers(ServerLevel level, BlockPos center, List<BlockPos> positions, List<Container> containers) {
 		int minX = center.getX() - REACH, maxX = center.getX() + REACH;
@@ -186,11 +188,25 @@ public final class FarmerDepositor {
 					if (be.isRemoved() || ((BaseContainerBlockEntity) be).isLocked()) continue;
 					Container container = HopperBlockEntity.getContainerAt(level, p);
 					if (container == null) continue;
+					int seen = indexOfSameContainer(containers, (Container) be);
+					if (seen >= 0) {
+						if (p.distSqr(center) < positions.get(seen).distSqr(center)) positions.set(seen, p.immutable());
+						continue;
+					}
 					positions.add(p.immutable());
 					containers.add(container);
 				}
 			}
 		}
+	}
+
+	/** Index of an already-found container that covers {@code half} (the other half of a double chest), or -1. */
+	private static int indexOfSameContainer(List<Container> found, Container half) {
+		for (int i = 0; i < found.size(); i++) {
+			Container c = found.get(i);
+			if (c == half || (c instanceof CompoundContainer compound && compound.contains(half))) return i;
+		}
+		return -1;
 	}
 
 	private void refillSeeds(Villager farmer, SimpleContainer inventory, List<BlockPos> positions, List<Container> containers) {
@@ -205,7 +221,7 @@ public final class FarmerDepositor {
 		List<SeedRefill.Stack> stacks = new ArrayList<>();
 		for (int i = 0; i < source.getContainerSize(); i++) {
 			ItemStack s = source.getItem(i);
-			if (s.is(ItemTags.VILLAGER_PLANTABLE_SEEDS)) stacks.add(new SeedRefill.Stack(i, s.getCount()));
+			if (isRefillSeed(s)) stacks.add(new SeedRefill.Stack(i, s.getCount()));
 		}
 		for (SeedRefill.Take take : SeedRefill.plan(countSeeds(inventory), stacks)) {
 			ItemStack peek = source.getItem(take.slot()).copyWithCount(take.amount());
@@ -219,9 +235,12 @@ public final class FarmerDepositor {
 	}
 
 	private void deposit(Villager farmer, SimpleContainer inventory, List<Move> plan, List<BlockPos> positions, List<Container> containers, long now) {
+		List<ItemStack> incoming = new ArrayList<>();
+		for (Move move : plan) incoming.add(inventory.getItem(move.slot()));
 		List<Candidate> candidates = new ArrayList<>();
 		for (int i = 0; i < positions.size(); i++) {
-			boolean usable = !fullCache.isCoolingDown(positions.get(i).asLong(), now) && hasRoom(containers.get(i));
+			boolean usable = !fullCache.isCoolingDown(farmer.level().dimension(), positions.get(i).asLong(), now)
+				&& hasRoomFor(containers.get(i), incoming);
 			candidates.add(new Candidate(i, positions.get(i).distToCenterSqr(farmer.position()), usable));
 		}
 		OptionalInt choice = ContainerChooser.choose(candidates, REACH);
@@ -238,7 +257,7 @@ public final class FarmerDepositor {
 			if (moved > 0) inventory.removeItem(move.slot(), moved);
 			if (!remainder.isEmpty()) fullNow = true;
 		}
-		if (fullNow) fullCache.markFull(positions.get(choice.getAsInt()).asLong(), now);
+		if (fullNow) fullCache.markFull(farmer.level().dimension(), positions.get(choice.getAsInt()).asLong(), now);
 	}
 
 	private static int countSeeds(SimpleContainer inventory) {
@@ -252,17 +271,22 @@ public final class FarmerDepositor {
 
 	private static boolean hasSeeds(Container container) {
 		for (int i = 0; i < container.getContainerSize(); i++) {
-			if (container.getItem(i).is(ItemTags.VILLAGER_PLANTABLE_SEEDS)) return true;
+			if (isRefillSeed(container.getItem(i))) return true;
 		}
 		return false;
 	}
 
-	private static boolean hasRoom(Container container) {
-		for (int i = 0; i < container.getContainerSize(); i++) {
-			ItemStack s = container.getItem(i);
-			if (s.isEmpty() || s.getCount() < s.getMaxStackSize()) return true;
-		}
-		return false;
+	/** Seeds a farmer may pull back: plantable and not food (carrots and potatoes stay in a food chest). */
+	private static boolean isRefillSeed(ItemStack s) {
+		boolean food = s.has(DataComponents.VILLAGER_FOOD) || s.is(Items.CARROT) || s.is(Items.POTATO);
+		return SeedRefill.isRefillSeed(s.is(ItemTags.VILLAGER_PLANTABLE_SEEDS), food);
+	}
+
+	private static boolean hasRoomFor(Container container, List<ItemStack> incoming) {
+		List<ItemStack> slots = new ArrayList<>(container.getContainerSize());
+		for (int i = 0; i < container.getContainerSize(); i++) slots.add(container.getItem(i));
+		return ContainerChooser.hasRoomFor(slots, incoming, ItemStack::isEmpty, ItemStack::isSameItemSameComponents,
+			s -> Math.min(container.getMaxStackSize(s), s.getMaxStackSize()) - s.getCount());
 	}
 
 	private static List<Slot> slotsOf(SimpleContainer inventory) {

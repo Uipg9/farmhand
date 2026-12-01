@@ -42,8 +42,7 @@ import net.minecraft.world.level.block.state.properties.ChestType;
  * Run with {@code .\gradlew.bat runClientGameTest}; screenshots land in
  * {@code build\run\clientGameTest\screenshots}.
  *
- * <p>Mixin check: both mixin configs use {@code "defaultRequire": 1}, so a mixin that fails to
- * apply crashes the boot, which fails this test.
+ * <p>The mod has no mixins; all logic runs from server tick and entity load/unload events.
  */
 public class FarmhandClientGameTest implements FabricClientGameTest {
 	/** Starting seeds per test farmer; more than the reserve so deposits actually happen. */
@@ -148,6 +147,16 @@ public class FarmhandClientGameTest implements FabricClientGameTest {
 		expectCounts("full chest", f6.getInventory(), full, 40, START_SEEDS, 20, 5);
 		check(count(full, Items.COBBLESTONE) == 27 * 64, "full chest contents changed");
 
+		// 4c. Nearest chest is all 63-count cobblestone stacks: that is not room for bread, so the barrel 2 blocks away is used.
+		BlockPos s7 = base.offset(70, 0, 0);
+		Container cobble = placeChest(level, s7.east());
+		for (int i = 0; i < cobble.getContainerSize(); i++) cobble.setItem(i, new ItemStack(Items.COBBLESTONE, 63));
+		level.setBlock(s7.north(2), Blocks.BARREL.defaultBlockState(), 3);
+		Villager f7 = spawnFarmer(level, s7);
+		new FarmerDepositor().depositNow(level, f7, now);
+		expectCounts("partial cobblestone chest", f7.getInventory(), (Container) level.getBlockEntity(s7.north(2)), 6, DepositPlanner.SEED_RESERVE, 6, 5);
+		check(count(cobble, Items.COBBLESTONE) == 27 * 63, "partial cobblestone chest contents changed");
+
 		refillScenarios(level, base, now);
 		performanceScenarios(level, base);
 	}
@@ -234,18 +243,22 @@ public class FarmhandClientGameTest implements FabricClientGameTest {
 		BlockPos p3 = base.offset(100, 0, 0);
 		Container c3 = placeChest(level, p3.east());
 		c3.setItem(5, new ItemStack(Items.WHEAT_SEEDS, 5));
-		Villager f3 = bareFarmer(level, p3, 10);
+		Villager f3 = bareFarmer(level, p3, 2);
 		new FarmerDepositor().depositNow(level, f3, now);
-		check(count(f3.getInventory(), Items.WHEAT_SEEDS) == 15 && count(c3, Items.WHEAT_SEEDS) == 0,
+		check(count(f3.getInventory(), Items.WHEAT_SEEDS) == 7 && count(c3, Items.WHEAT_SEEDS) == 0,
 			"R3 farmer=" + count(f3.getInventory(), Items.WHEAT_SEEDS) + " chest=" + count(c3, Items.WHEAT_SEEDS));
 
-		// R4: a chest with no seeds changes nothing and nothing breaks.
+		// R4: a chest with no seeds changes nothing and nothing breaks; carrots and potatoes are food, never pulled as seeds.
 		BlockPos p4 = base.offset(112, 0, 0);
 		Container c4 = placeChest(level, p4.east());
 		c4.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+		c4.setItem(1, new ItemStack(Items.CARROT, 64));
+		c4.setItem(2, new ItemStack(Items.POTATO, 64));
 		Villager f4 = bareFarmer(level, p4, 0);
 		new FarmerDepositor().depositNow(level, f4, now);
-		check(count(f4.getInventory(), Items.WHEAT_SEEDS) == 0 && count(c4, Items.COBBLESTONE) == 64, "R4 unexpected change");
+		check(count(f4.getInventory(), Items.WHEAT_SEEDS) == 0 && count(c4, Items.COBBLESTONE) == 64
+			&& count(c4, Items.CARROT) == 64 && count(c4, Items.POTATO) == 64,
+			"R4 unexpected change: carrots=" + count(c4, Items.CARROT) + " potatoes=" + count(c4, Items.POTATO));
 
 		// R5: a farmer with no room is never made to lose seeds into nowhere: the chest keeps them.
 		BlockPos p5 = base.offset(124, 0, 0);

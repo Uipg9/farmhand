@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class DepositScheduleTest {
+	private static final Object OW = "minecraft:overworld";
+
 	@Test
 	void eachVillagerIsDueOncePerInterval() {
 		int due = 0;
@@ -70,35 +72,43 @@ class DepositScheduleTest {
 	@Test
 	void fullCachePrunesExpiredEntries() {
 		DepositSchedule.FullCache cache = new DepositSchedule.FullCache();
-		cache.markFull(1L, 0);
-		cache.markFull(2L, 0);
-		cache.markFull(3L, 400);
+		cache.markFull(OW, 1L, 0);
+		cache.markFull(OW, 2L, 0);
+		cache.markFull(OW, 3L, 400);
 		cache.prune(DepositSchedule.FULL_COOLDOWN_TICKS);
 		assertEquals(1, cache.size());
-		assertTrue(cache.isCoolingDown(3L, DepositSchedule.FULL_COOLDOWN_TICKS));
+		assertTrue(cache.isCoolingDown(OW, 3L, DepositSchedule.FULL_COOLDOWN_TICKS));
 	}
 
 	@Test
 	void fullCooldownBlocksUntilItExpires() {
 		DepositSchedule.FullCache cache = new DepositSchedule.FullCache();
-		assertFalse(cache.isCoolingDown(5L, 1000));
-		cache.markFull(5L, 1000);
-		assertTrue(cache.isCoolingDown(5L, 1000 + DepositSchedule.FULL_COOLDOWN_TICKS - 1));
-		assertFalse(cache.isCoolingDown(5L, 1000 + DepositSchedule.FULL_COOLDOWN_TICKS));
+		assertFalse(cache.isCoolingDown(OW, 5L, 1000));
+		cache.markFull(OW, 5L, 1000);
+		assertTrue(cache.isCoolingDown(OW, 5L, 1000 + DepositSchedule.FULL_COOLDOWN_TICKS - 1));
+		assertFalse(cache.isCoolingDown(OW, 5L, 1000 + DepositSchedule.FULL_COOLDOWN_TICKS));
 	}
 
 	@Test
 	void fullCooldownIsPerContainer() {
 		DepositSchedule.FullCache cache = new DepositSchedule.FullCache();
-		cache.markFull(5L, 0);
-		assertFalse(cache.isCoolingDown(6L, 1));
+		cache.markFull(OW, 5L, 0);
+		assertFalse(cache.isCoolingDown(OW, 6L, 1));
+	}
+
+	@Test
+	void fullCooldownIsPerDimension() {
+		DepositSchedule.FullCache cache = new DepositSchedule.FullCache();
+		cache.markFull(OW, 5L, 0);
+		assertFalse(cache.isCoolingDown("minecraft:the_nether", 5L, 1));
+		assertTrue(cache.isCoolingDown(OW, 5L, 1));
 	}
 
 	@Test
 	void clearForgetsEverything() {
 		DepositSchedule.FullCache cache = new DepositSchedule.FullCache();
-		cache.markFull(5L, 0);
+		cache.markFull(OW, 5L, 0);
 		cache.clear();
-		assertFalse(cache.isCoolingDown(5L, 1));
+		assertFalse(cache.isCoolingDown(OW, 5L, 1));
 	}
 }

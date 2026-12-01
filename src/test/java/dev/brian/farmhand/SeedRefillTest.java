@@ -15,9 +15,37 @@ class SeedRefillTest {
 	private static final int BELOW = SeedRefill.REFILL_BELOW;
 
 	@Test
-	void thresholdsAreOrderedAndMatchTheDepositReserve() {
+	void thresholdsAreOrderedAndNeverFeedTheComposterOrTheDeposit() {
 		assertTrue(BELOW > 0 && BELOW < TARGET, "refill threshold must sit below the target (hysteresis)");
-		assertEquals(DepositPlanner.SEED_RESERVE, TARGET, "refill must top up to exactly what deposit keeps");
+		assertTrue(TARGET <= SeedRefill.COMPOSTER_KEEPS, "refilled seeds must never be above what the composter leaves alone");
+		assertTrue(TARGET <= DepositPlanner.SEED_RESERVE, "refilled seeds must never count as surplus to deposit");
+	}
+
+	/**
+	 * Vanilla WorkAtComposter: per visit, composts wheat/beetroot seeds down to 10 of each type, at most 20
+	 * items in total. Refill and composting must not form a loop that drains the chest into bone meal.
+	 */
+	@Test
+	void refillAndComposterNeverDrainTheChest() {
+		int chest = 10_000;
+		int held = 0;
+		int pulled = 0;
+		for (int round = 0; round < 1000; round++) {
+			int taken = 0;
+			for (Take t : SeedRefill.plan(held, List.of(new Stack(0, chest)))) taken += t.amount();
+			chest -= taken;
+			pulled += taken;
+			held += taken;
+			held -= Math.min(20, Math.max(0, held - 10));
+		}
+		assertTrue(pulled <= TARGET, "chest drained by refill/compost loop: pulled " + pulled + " seeds");
+	}
+
+	@Test
+	void foodSeedsAreNeverPulled() {
+		assertTrue(SeedRefill.isRefillSeed(true, false), "plain seeds are refilled");
+		assertTrue(!SeedRefill.isRefillSeed(true, true), "carrots/potatoes are food and must stay in the food chest");
+		assertTrue(!SeedRefill.isRefillSeed(false, false), "non-plantables are never refilled");
 	}
 
 	@Test
@@ -33,7 +61,7 @@ class SeedRefillTest {
 
 	@Test
 	void takesOnlyWhatIsMissing() {
-		assertEquals(List.of(new Take(3, TARGET - 10)), SeedRefill.plan(10, List.of(new Stack(3, 200))));
+		assertEquals(List.of(new Take(3, TARGET - 2)), SeedRefill.plan(2, List.of(new Stack(3, 200))));
 	}
 
 	@Test
@@ -43,14 +71,14 @@ class SeedRefillTest {
 
 	@Test
 	void spansSeveralChestStacksInSlotOrder() {
-		List<Stack> chest = List.of(new Stack(5, 20), new Stack(2, 20), new Stack(9, 64));
-		// Slot order 2, 5, 9: 20 + 12 = 32.
-		assertEquals(List.of(new Take(2, 20), new Take(5, TARGET - 20)), SeedRefill.plan(0, chest));
+		List<Stack> chest = List.of(new Stack(5, 20), new Stack(2, 3), new Stack(9, 64));
+		// Slot order 2, 5, 9: 3 + (TARGET - 3).
+		assertEquals(List.of(new Take(2, 3), new Take(5, TARGET - 3)), SeedRefill.plan(0, chest));
 	}
 
 	@Test
 	void takesEverythingWhenTheChestHasLessThanNeeded() {
-		assertEquals(List.of(new Take(1, 7), new Take(4, 3)), SeedRefill.plan(0, List.of(new Stack(4, 3), new Stack(1, 7))));
+		assertEquals(List.of(new Take(1, 5), new Take(4, 3)), SeedRefill.plan(0, List.of(new Stack(4, 3), new Stack(1, 5))));
 	}
 
 	@Test
@@ -70,7 +98,7 @@ class SeedRefillTest {
 
 	@Test
 	void aToppedUpFarmerIsNotAskedToDepositTheSameSeedsAgain() {
-		// After a refill the farmer holds exactly TARGET seeds: the deposit planner must leave them alone.
+		// After a refill the farmer holds TARGET seeds: the deposit planner must leave them alone.
 		assertTrue(DepositPlanner.plan(List.of(new Slot(0, ItemClass.SEED, TARGET, 0))).isEmpty());
 	}
 }

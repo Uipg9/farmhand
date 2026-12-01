@@ -7,22 +7,24 @@ Vanilla harvesting and replanting are untouched. No new items, blocks or mobs.
 
 ## How to use it
 
-Place a chest, trapped chest or barrel next to the farmer's composter. When a working farmer is within
-4 blocks of it:
+Place a chest, trapped chest or barrel next to the farmer's composter. When a container is within
+4 blocks of a working farmer:
 
 - **Surplus goes in.** Anything beyond what the farmer needs for vanilla farming is stored in the container.
-- **Seeds come back out.** A farmer holding fewer than 16 seeds pulls seeds from the container and tops up to 32,
+- **Seeds come back out.** A farmer holding fewer than 4 seeds pulls seeds from the container and tops up to 10,
   so it can replant right after harvesting. Seeds are only taken if the farmer has room to carry them.
+  10 is deliberate: vanilla farmers compost wheat and beetroot seeds down to 10 of each kind, so refilling any
+  higher would turn the seed chest into bone meal. Carrots and potatoes are food, so they are never pulled.
 
 | Item | A farmer keeps |
 |---|---|
-| Seeds (anything farmers can plant) | 32 (refilled from the container when below 16) |
+| Seeds (anything farmers can plant) | 32 (refilled to 10 from the container when below 4) |
 | Wheat (for baking bread) | 6 |
 | Food (bread, etc.) | 24 nutrition points in total, so breeding (12) and food sharing (24) still work |
 | Anything else (emeralds, gifts, ...) | never moved |
 
-Locked containers, minecart chests and shulker boxes are ignored. A full container is skipped and not
-rescanned for 30 seconds. Farmers that are asleep, trading or not working never deposit. As in vanilla,
+Locked containers, minecart chests and shulker boxes are ignored. A container only counts as having room if
+it has an empty slot or a matching stack with space. A full container is skipped and not rescanned for 30 seconds. Farmers that are asleep, trading or not working never deposit. As in vanilla,
 farmers cannot farm at all while `mobGriefing` is off.
 
 ## Performance
