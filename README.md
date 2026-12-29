@@ -3,7 +3,7 @@
 Farmer villagers keep replanting, and their surplus crops end up in a chest instead of being wasted.
 Vanilla harvesting and replanting are untouched. No new items, blocks or mobs.
 
-**Minecraft 26.3 · Fabric · Java 25**
+**Minecraft 26.4 · Fabric · Java 25**
 
 ## How to use it
 
@@ -36,7 +36,7 @@ in-game test, 300 farmers cost about 0.03 ms per tick.
 
 ## Requirements
 
-- Minecraft 26.3, Fabric Loader 0.20.1 or newer, Fabric API, Java 25.
+- Minecraft 26.4, Fabric Loader 0.20.1 or newer, Fabric API, Java 25.
 - All logic is server-side and uses no Mixins, so it should coexist with other farming mods.
 
 ## Building

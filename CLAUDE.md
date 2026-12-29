@@ -1,6 +1,6 @@
 # Farmhand: working notes for Claude
 
-- Minecraft 26.3 Fabric mod. Java 25. Unobfuscated: use Mojang names, never add mappings/yarn.
+- Minecraft 26.4 Fabric mod. Java 25. Unobfuscated: use Mojang names, never add mappings/yarn.
 - TDD: write a failing JUnit test in `src/test` first, then implement. In-game checks go in
   `src/client/.../FarmhandClientGameTest.java`.
 - Shell is Windows PowerShell: use `.\gradlew.bat`. Filter Gradle output to errors only.
@@ -22,8 +22,8 @@
 - Pure logic stays Minecraft-free and unit-tested: `DepositPlanner` (reserves), `SeedRefill` (pull seeds back
   below 16, top up to the 32 deposit reserve; keep `SeedRefill.TARGET == DepositPlanner.SEED_RESERVE` or the
   two fight), `ContainerChooser`, `DepositSchedule`, `ScanBackoff`. Only `FarmerDepositor` uses Minecraft types.
-- Minecraft sources for 26.3: run `.\gradlew.bat genSources`; the jar lands in
-  `.gradle\loom-cache\minecraftMaven\net\minecraft\minecraft-common-*\26.3\*-sources.jar` of the project.
+- Minecraft sources for 26.4.1: run `.\gradlew.bat genSources`; the jar lands in
+  `.gradle\loom-cache\minecraftMaven\net\minecraft\minecraft-common-*\26.4.1\*-sources.jar` of the project.
 - Headless soak testing: a datapack plus `.\gradlew.bat runServer` in a throwaway copy works; set
   `function-permission-level=4`, scheduled functions suppress output (use `say`), and summoned villagers need
   `CanPickUpLoot:1b`.
